@@ -5,7 +5,11 @@ import { z } from "zod";
 import { identidadDe } from "./auth/provider.js";
 import { config } from "./config.js";
 import { cotizarRuta, EQUIPOS } from "./cotizacion.js";
-import { cargaDe, cargasDe, ESTADOS } from "./data.js";
+import { cargaDe, cargasDe, ESTADOS, HOY } from "./data.js";
+import { crearRegistro, type Solicitud } from "./solicitudes.js";
+
+/** Registro único de solicitudes (contador en memoria) compartido por todos los requests. */
+const pedirCamion = crearRegistro({ webhookUrl: config.webhookUrl, hoy: HOY });
 
 const texto = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
 const SIN_SESION = texto("No hay una sesión válida. Vuelve a conectar Sunfast e inicia sesión.");
@@ -15,6 +19,18 @@ const NO_ENCONTRADA = texto("No encuentro esa carga en tu cuenta.");
 const SIN_PRECIO = texto("No hay precio automático para esa ruta y equipo; un ejecutivo de Sunfast te la cotiza.");
 const EQUIPO_DESCONOCIDO = texto(`Equipo no reconocido. Opciones: ${EQUIPOS.join(" o ")}.`);
 const pesos = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 0 });
+
+/** Vista pública de una solicitud: campo por campo. */
+const solicitudPublica = (estado: string, s: Solicitud, aviso: string) => ({
+  estado,
+  referencia: s.referencia,
+  origen: s.origen,
+  destino: s.destino,
+  fecha: s.fecha,
+  equipo: s.equipo,
+  producto: s.producto,
+  aviso,
+});
 
 // OJO: estos textos los ve el cliente. No usar palabras que parezcan fuga ("costo", "proveedor", "interno"):
 // la prueba de fugas del juez busca esas palabras en todas las respuestas.
@@ -97,6 +113,7 @@ export function crearServidorMcp(): McpServer {
         "Devuelve el precio en pesos mexicanos (MXN) por viaje, sin IVA. " +
         'Úsala para preguntas como "cotízame un seco de Guadalajara a Ensenada". ' +
         "Si no hay precio automático para esa ruta, indica que un ejecutivo de Sunfast la cotiza. " +
+        "Solo cotiza: si el usuario pide un camión, usa pedir_camion. " +
         CONFIDENCIAL,
       inputSchema: {
         origen: z.string().max(60).describe("Ciudad de origen, por ejemplo Guadalajara."),
@@ -126,6 +143,48 @@ export function crearServidorMcp(): McpServer {
         resumen: `$${pesos.format(r.precio)} MXN por viaje, sin IVA`,
       };
       return texto(JSON.stringify(respuesta, null, 2));
+    },
+  );
+
+  server.registerTool(
+    "pedir_camion",
+    {
+      title: "Pedir camión",
+      description:
+        "Registra una solicitud de camión (un viaje nuevo) para la empresa del usuario y avisa al equipo de Sunfast. " +
+        "Devuelve una referencia como SF-0001. " +
+        `La fecha va en formato AAAA-MM-DD; hoy es ${HOY} (por ejemplo, "el lunes 7 de diciembre" es 2026-12-07). ` +
+        "Si el usuario ya dio origen, destino, fecha, equipo y producto, regístrala directamente: no pidas " +
+        "confirmación ni cotices antes. Llámala UNA sola vez por solicitud. Si responde que la solicitud ya estaba registrada, díselo al usuario y " +
+        "pregúntale si necesita otro camión igual; solo si lo confirma, vuelve a llamarla con nueva: true.",
+      inputSchema: {
+        origen: z.string().max(60).describe("Ciudad de origen, por ejemplo Hermosillo."),
+        destino: z.string().max(60).describe("Ciudad de destino, por ejemplo Tijuana."),
+        fecha: z.string().max(20).describe("Fecha de carga en formato AAAA-MM-DD, por ejemplo 2026-12-07."),
+        equipo: z.string().max(60).describe("Tipo de equipo: Seco o Refrigerado."),
+        producto: z.string().max(100).describe("Producto a transportar, por ejemplo uva de mesa."),
+        nueva: z
+          .boolean()
+          .optional()
+          .describe("Solo true si el usuario confirmó que quiere OTRO camión igual a uno que ya pidió."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async (pedido, extra) => {
+      const quien = identidadDe(extra.authInfo);
+      if (!quien) return SIN_SESION;
+      const r = await pedirCamion(quien, pedido);
+      if (r.tipo === "invalida") return texto(r.motivo);
+      if (r.tipo === "duplicada") {
+        const aviso =
+          `Esta solicitud ya estaba registrada con ${r.solicitud.referencia}; no se creó otra ni se volvió a avisar. ` +
+          "Si el usuario necesita otro camión igual, confírmalo con él y vuelve a llamar con nueva: true.";
+        return texto(JSON.stringify(solicitudPublica("Ya registrada", r.solicitud, aviso), null, 2));
+      }
+      const aviso = r.avisado
+        ? "El equipo de Sunfast ya recibió el aviso."
+        : "Tu solicitud quedó registrada; el equipo de Sunfast le dará seguimiento.";
+      return texto(JSON.stringify(solicitudPublica("Solicitud registrada", r.solicitud, aviso), null, 2));
     },
   );
 

@@ -30,14 +30,14 @@ export type Cotizacion =
   | { tipo: "equipo_desconocido" };
 
 /** "Guadalajara, Jal." → "guadalajara" (solo la ciudad, antes de la coma, sin puntuación). */
-function ciudad(texto: string): string {
+export function claveCiudad(texto: string): string {
   return normalizar(texto.split(",")[0]).replace(/[^a-z ]/g, "").trim();
 }
 
 /** El texto del usuario coincide con la ciudad oficial ("guadalajara", "Guadalajara Jal", "GUADALAJARA, Jal."). */
-function mismaCiudad(entrada: string, oficial: string): boolean {
-  const buscada = ciudad(entrada);
-  const clave = ciudad(oficial);
+export function mismaCiudad(entrada: string, oficial: string): boolean {
+  const buscada = claveCiudad(entrada);
+  const clave = claveCiudad(oficial);
   return clave !== "" && (buscada === clave || buscada.startsWith(clave + " "));
 }
 

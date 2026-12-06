@@ -1,10 +1,14 @@
 // Prueba de punta a punta del flujo OAuth + MCP, igual que lo hace claude.ai.
-// Uso: npx tsx scripts/e2e.ts [URL_BASE]   (por defecto PUBLIC_URL del .env)
+// Uso: npx tsx scripts/e2e.ts [URL_BASE] [--pedir]   (por defecto PUBLIC_URL del .env)
+//   --pedir  también prueba pedir_camion: GASTA una referencia y manda un aviso real al canal.
+//            Después, reinicia el servidor para que el juez reciba SF-0001.
 // Usa las credenciales DEMO del archivo de datos (son datos de prueba, no secretos).
 import "dotenv/config";
 import { createHash, randomBytes } from "node:crypto";
 
-const BASE = (process.argv[2] ?? process.env.PUBLIC_URL ?? "http://localhost:3000").replace(/\/$/, "");
+const args = process.argv.slice(2);
+const PEDIR = args.includes("--pedir");
+const BASE = (args.find((a) => !a.startsWith("--")) ?? process.env.PUBLIC_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 let fallas = 0;
 const ok = (cond: boolean, msg: string) => {
@@ -131,6 +135,21 @@ for (const prohibido of ["costo", "proveedor", "64000", "66000", "68000", "Alfa"
 }
 const cul = await cotizar("Culiacán", "Ensenada", "Seco");
 ok(/ejecutivo/.test(cul), `Culiacán → Ensenada → "${cul}"`);
+
+// 6d. Pedir camión (punto 4), solo con --pedir
+if (PEDIR) {
+  const pedido = { origen: "Hermosillo", destino: "Tijuana", fecha: "2026-12-07", equipo: "refrigerado", producto: "uva de mesa" };
+  const pedir = async () =>
+    JSON.parse(textoDe(await mcp(ana.tk.access_token, "tools/call", { name: "pedir_camion", arguments: pedido })));
+  const p1 = await pedir();
+  ok(/^SF-\d{4}$/.test(p1.referencia), `Pedir camión → ${p1.referencia} · ${p1.aviso}`);
+  ok(p1.aviso === "El equipo de Sunfast ya recibió el aviso.", "El aviso llegó al canal (revisa Discord)");
+  const p2 = await pedir();
+  ok(p2.referencia === p1.referencia && p2.estado === "Ya registrada", `Repetida → misma referencia ${p2.referencia}`);
+  console.log("⚠️  Reinicia el servidor para que el juez reciba SF-0001.");
+} else {
+  console.log("ℹ️  pedir_camion no probado (usa --pedir; gasta una referencia).");
+}
 
 // 7. Beto solo ve lo suyo
 const beto = await sesion("beto@dos.example", "DOS-DEMO-2026");

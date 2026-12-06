@@ -20,6 +20,29 @@ function margenDesdeEntorno(): number {
   return margen;
 }
 
+/**
+ * WEBHOOK_URL: a dónde va el aviso de pedir_camion (canal de Discord, Slack o cualquier receptor JSON).
+ * Debe ser https (http solo para localhost, en pruebas). Si falta, pedir_camion funciona pero no avisa.
+ */
+function webhookDesdeEntorno(): string | null {
+  const crudo = process.env.WEBHOOK_URL?.trim();
+  if (!crudo) {
+    console.warn("[config] WEBHOOK_URL vacía: pedir_camion registrará solicitudes sin mandar aviso.");
+    return null;
+  }
+  let url: URL;
+  try {
+    url = new URL(crudo);
+  } catch {
+    throw new Error("WEBHOOK_URL no es una URL válida");
+  }
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
+    throw new Error("WEBHOOK_URL debe usar https");
+  }
+  return url.href;
+}
+
 const publicUrl = new URL(requerida("PUBLIC_URL"));
 
 export const config = {
@@ -30,7 +53,8 @@ export const config = {
   port: Number(process.env.PORT ?? 3000),
   /** Margen para cotizar: precio = costo / (1 - margen). */
   margen: margenDesdeEntorno(),
-  webhookUrl: process.env.WEBHOOK_URL?.trim() || null,
+  /** Secreto: nunca se escribe en logs ni en respuestas. */
+  webhookUrl: webhookDesdeEntorno(),
   /** Vida de los códigos de autorización y tokens (segundos). */
   codigoTtlSeg: 5 * 60,
   accessTokenTtlSeg: 60 * 60,

@@ -168,5 +168,10 @@ export function cargaDe(quien: Identidad, folio: string): ViajePublico | null {
   return viaje ? aPublico(viaje) : null;
 }
 
+/** Ciudades con nombre oficial ("Hermosillo, Son."): para normalizar lo que escribe el usuario. */
+export const CIUDADES: readonly string[] = [
+  ...new Set([...datos.viajes, ...datos.costos_proveedor].flatMap((x) => [x.origen, x.destino])),
+];
+
 /** Estados existentes (para la descripción de la herramienta). */
 export const ESTADOS = [...new Set(datos.viajes.map((v) => v.estado))];
