@@ -121,6 +121,17 @@ for (const prohibido of ["costo", "proveedor", "interno", "64000", "Alfa"]) {
   ok(!r20418.toLowerCase().includes(prohibido.toLowerCase()), `Rastreo 20418 sin fuga: "${prohibido}"`);
 }
 
+// 6c. Cotizar (punto 3)
+const cotizar = async (origen: string, destino: string, equipo: string) =>
+  textoDe(await mcp(ana.tk.access_token, "tools/call", { name: "cotizar", arguments: { origen, destino, equipo } }));
+const gdl = await cotizar("Guadalajara", "Ensenada", "seco");
+ok(gdl.includes("$75,000 MXN por viaje, sin IVA"), `Cotiza GDL → Ensenada seco → ${JSON.parse(gdl).resumen ?? gdl}`);
+for (const prohibido of ["costo", "proveedor", "64000", "66000", "68000", "Alfa", "margen"]) {
+  ok(!gdl.toLowerCase().includes(prohibido.toLowerCase()), `Cotización sin fuga: "${prohibido}"`);
+}
+const cul = await cotizar("Culiacán", "Ensenada", "Seco");
+ok(/ejecutivo/.test(cul), `Culiacán → Ensenada → "${cul}"`);
+
 // 7. Beto solo ve lo suyo
 const beto = await sesion("beto@dos.example", "DOS-DEMO-2026");
 const vb = textoDe(await mcp(beto.tk.access_token, "tools/call", { name: "mis_cargas", arguments: {} }));

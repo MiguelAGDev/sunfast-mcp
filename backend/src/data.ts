@@ -49,6 +49,7 @@ export interface CostoProveedor {
 
 interface Datos {
   hoy: string;
+  margen: number;
   usuarios: Usuario[];
   viajes: Viaje[];
   costos_proveedor: CostoProveedor[];
@@ -59,6 +60,15 @@ const datos: Datos = JSON.parse(readFileSync(rutaDatos, "utf8"));
 
 /** Fecha "actual" del negocio: siempre la del archivo de datos, nunca el reloj del sistema. */
 export const HOY = datos.hoy;
+
+/** Margen del archivo de datos: valor por defecto si no se define MARGEN en el entorno. */
+export const MARGEN_DATOS = datos.margen;
+
+/**
+ * Tabla de costos de transportistas. CONFIDENCIAL: solo la usa cotizacion.ts para calcular;
+ * ninguna herramienta la devuelve ni la lee directamente.
+ */
+export const COSTOS_PROVEEDOR: readonly CostoProveedor[] = Object.freeze(datos.costos_proveedor);
 
 /** minúsculas, sin acentos, espacios colapsados. */
 export function normalizar(texto: string): string {

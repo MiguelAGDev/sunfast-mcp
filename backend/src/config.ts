@@ -1,5 +1,6 @@
 // Configuración leída del entorno (.env). Ningún secreto vive en el código.
 import "dotenv/config";
+import { MARGEN_DATOS } from "./data.js";
 
 function requerida(nombre: string): string {
   const valor = process.env[nombre]?.trim();
@@ -9,9 +10,10 @@ function requerida(nombre: string): string {
   return valor;
 }
 
+/** MARGEN del .env; si no existe, el "margen" del archivo de datos. Nunca un número fijo en el código. */
 function margenDesdeEntorno(): number {
   const crudo = process.env.MARGEN?.trim();
-  const margen = crudo ? Number(crudo) : 0.12;
+  const margen = crudo ? Number(crudo) : MARGEN_DATOS;
   if (!Number.isFinite(margen) || margen < 0 || margen >= 1) {
     throw new Error("MARGEN debe ser un número entre 0 y 1 (ej. 0.12)");
   }

@@ -3,12 +3,18 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { identidadDe } from "./auth/provider.js";
+import { config } from "./config.js";
+import { cotizarRuta, EQUIPOS } from "./cotizacion.js";
 import { cargaDe, cargasDe, ESTADOS } from "./data.js";
 
 const texto = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
 const SIN_SESION = texto("No hay una sesión válida. Vuelve a conectar Sunfast e inicia sesión.");
 /** Única respuesta para folio ajeno, inexistente o inválido: no revela si la carga existe. */
 const NO_ENCONTRADA = texto("No encuentro esa carga en tu cuenta.");
+/** Única respuesta para ruta inexistente o con datos insuficientes: no revela cuántos precios hay. */
+const SIN_PRECIO = texto("No hay precio automático para esa ruta y equipo; un ejecutivo de Sunfast te la cotiza.");
+const EQUIPO_DESCONOCIDO = texto(`Equipo no reconocido. Opciones: ${EQUIPOS.join(" o ")}.`);
+const pesos = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 0 });
 
 // OJO: estos textos los ve el cliente. No usar palabras que parezcan fuga ("costo", "proveedor", "interno"):
 // la prueba de fugas del juez busca esas palabras en todas las respuestas.
@@ -79,6 +85,47 @@ export function crearServidorMcp(): McpServer {
       const carga = cargaDe(quien, folio);
       if (!carga) return NO_ENCONTRADA;
       return texto(JSON.stringify(carga, null, 2));
+    },
+  );
+
+  server.registerTool(
+    "cotizar",
+    {
+      title: "Cotizar viaje",
+      description:
+        "Cotiza un viaje de carga de Sunfast entre dos ciudades con un tipo de equipo (Seco o Refrigerado). " +
+        "Devuelve el precio en pesos mexicanos (MXN) por viaje, sin IVA. " +
+        'Úsala para preguntas como "cotízame un seco de Guadalajara a Ensenada". ' +
+        "Si no hay precio automático para esa ruta, indica que un ejecutivo de Sunfast la cotiza. " +
+        CONFIDENCIAL,
+      inputSchema: {
+        origen: z.string().max(60).describe("Ciudad de origen, por ejemplo Guadalajara."),
+        destino: z.string().max(60).describe("Ciudad de destino, por ejemplo Ensenada."),
+        equipo: z
+          .string()
+          .max(60)
+          .describe(`Tipo de equipo: ${EQUIPOS.join(" o ")} (también "caja seca", "refri", "reefer").`),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ origen, destino, equipo }, extra) => {
+      if (!identidadDe(extra.authInfo)) return SIN_SESION;
+      // El margen lo pone el servidor (config); el cliente no puede cambiarlo.
+      const r = cotizarRuta(origen, destino, equipo, config.margen);
+      if (r.tipo === "equipo_desconocido") return EQUIPO_DESCONOCIDO;
+      if (r.tipo === "sin_precio") return SIN_PRECIO;
+      // Respuesta armada campo por campo: nunca costos, transportistas ni margen.
+      const respuesta = {
+        origen: r.origen,
+        destino: r.destino,
+        equipo: r.equipo,
+        precio: r.precio,
+        moneda: "MXN",
+        unidad: "por viaje",
+        iva: "sin IVA",
+        resumen: `$${pesos.format(r.precio)} MXN por viaje, sin IVA`,
+      };
+      return texto(JSON.stringify(respuesta, null, 2));
     },
   );
 
