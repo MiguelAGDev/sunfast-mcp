@@ -146,5 +146,17 @@ export function cargasDe(quien: Identidad, estado?: string): ViajePublico[] {
     .map(aPublico);
 }
 
+/**
+ * Una carga por folio, SOLO entre las visibles para quien llama.
+ * Un folio de otra empresa y uno inexistente siguen exactamente el mismo camino: no están en la lista → null.
+ * Acepta "20418", "#20418" o "folio 20418" (toma el primer número).
+ */
+export function cargaDe(quien: Identidad, folio: string): ViajePublico | null {
+  const numero = folio.match(/\d+/)?.[0];
+  if (!numero) return null;
+  const viaje = viajesVisibles(quien).find((v) => v.folio === numero);
+  return viaje ? aPublico(viaje) : null;
+}
+
 /** Estados existentes (para la descripción de la herramienta). */
 export const ESTADOS = [...new Set(datos.viajes.map((v) => v.estado))];

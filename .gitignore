@@ -8,3 +8,4 @@ dist/
 
 # Material de trabajo local (contexto y copia vieja), no es parte del entregable
 temp/
+CLAUDE.local.md

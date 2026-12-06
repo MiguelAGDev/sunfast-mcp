@@ -109,6 +109,18 @@ for (const prohibido of ["costo", "proveedor", "interno", "20431", "20377", "Emp
   ok(!vistoAna.toLowerCase().includes(prohibido.toLowerCase()), `Sin fuga: "${prohibido}"`);
 }
 
+// 6b. Candado (punto 2): folio ajeno = folio inexistente
+const rastrear = (tk: string, folio: string) => mcp(tk, "tools/call", { name: "rastrear_carga", arguments: { folio } });
+const r20431 = await rastrear(ana.tk.access_token, "20431");
+const r99999 = await rastrear(ana.tk.access_token, "99999");
+ok(textoDe(r20431) === "No encuentro esa carga en tu cuenta.", `Ana rastrea 20431 → "${textoDe(r20431)}"`);
+ok(JSON.stringify(r20431) === JSON.stringify(r99999), "20431 (ajena) idéntica a 99999 (inexistente)");
+const r20418 = textoDe(await rastrear(ana.tk.access_token, "20418"));
+ok(r20418.includes('"folio": "20418"'), "Ana rastrea 20418 → la encuentra");
+for (const prohibido of ["costo", "proveedor", "interno", "64000", "Alfa"]) {
+  ok(!r20418.toLowerCase().includes(prohibido.toLowerCase()), `Rastreo 20418 sin fuga: "${prohibido}"`);
+}
+
 // 7. Beto solo ve lo suyo
 const beto = await sesion("beto@dos.example", "DOS-DEMO-2026");
 const vb = textoDe(await mcp(beto.tk.access_token, "tools/call", { name: "mis_cargas", arguments: {} }));
